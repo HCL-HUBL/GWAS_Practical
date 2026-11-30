@@ -1,8 +1,8 @@
 # RVAS (Rare Variants Association Studies)
 
  1. [Introduction](#introduction)
- 2. [Methods](#methods)
- 3. [SAIGE](#saige)
+ 2. [Methods for rare-variants analysis](#methods-for-rare-variants-analysis)
+ 3. [SAIGE-GENE+](#saige)
  4. [Preparation of the input data](#preparation-of-the-input-data)
  5. [Creating the null model](#step-1-creating-the-null-model)
  6. [Creating the full model](#step-2-creating-the-full-model)
@@ -30,8 +30,8 @@ The plot below represents the distribution of beta values between rare (MAF < 0.
 **Q3.2**: Look at the Minor Allele Frequencies (MAF) of the top associated SNPs in our GWAS analysis, are there any rare variants? (Here, we will consider a MAF < 0.01).
 
 ```shell
-mkdir RVAS/
-plink --bfile QC/gwas_final --freq --out RVAS/gwas_final
+mkdir results/RVAS/
+plink --bfile results/QC/gwas_final --freq --out results/RVAS/gwas_final
 ```
 
 <details>
@@ -43,7 +43,7 @@ plink --bfile QC/gwas_final --freq --out RVAS/gwas_final
 
 Studying rare variants complements standard GWAS analyses by uncovering mechanisms and high-impact genotype-phenotype associations that common variant analyses may miss. But how can we study rare variants, which have low frequencies and are more numerous than common variants?
 
-## Methods
+## Methods for rare variants analysis
 
 The main rationale is to aggregate the rare variants by regions, often genes, to aggregate their effects. Multiple tools have been developed to perform this task, with different approaches.
 
@@ -174,7 +174,7 @@ First, we are going to create the null model, which represents the impact of the
 
 ```shell
 Rscript /usr/local/bin/step1_fitNULLGLMM.R \
-    --plinkFile="QC/gwas_filtered" \
+    --plinkFile="results/QC/gwas_filtered" \
     --phenoFile="./data/saige.phenofile" \
     --phenoCol="PHENOTYPE" \
     --covarColList="POP" \
@@ -184,7 +184,7 @@ Rscript /usr/local/bin/step1_fitNULLGLMM.R \
     --invNormalize=FALSE \
     --isCateVarianceRatio=TRUE \
     --traitType=binary \
-    --outputPrefix=saige_out \
+    --outputPrefix=results/RVAS/saige_out \
     --nThreads=2 \
     --IsOverwriteVarianceRatioFile=TRUE
 ```
@@ -210,22 +210,22 @@ This step performs burden, SKAT, and SKAT-O tests using the null model from Step
 
 ```shell
 Rscript /usr/local/bin/step2_SPAtests.R \
-        --bedFile="QC/gwas_filtered.bed" \
-        --bimFile="QC/gwas_filtered.bim" \
-        --famFile="QC/gwas_filtered.fam" \
+        --bedFile="results/QC/gwas_filtered.bed" \
+        --bimFile="results/QC/gwas_filtered.bim" \
+        --famFile="results/QC/gwas_filtered.fam" \
         --AlleleOrder="alt-first" \
         --groupFile="./data/saige.groupFile" \
-        --GMMATmodelFile="RVAS/saige_out.rda" \
-        --varianceRatioFile="RVAS/saige_out.varianceRatio.txt" \
+        --GMMATmodelFile="results/RVAS/saige_out.rda" \
+        --varianceRatioFile="results/RVAS/saige_out.varianceRatio.txt" \
         --LOCO=FALSE \
         --is_output_markerList_in_groupTest=TRUE \
         --is_single_in_groupTest=FALSE \
-        --SAIGEOutputFile="./RVAS/saige_gene_based.tsv" \
+        --SAIGEOutputFile="./results/RVAS/saige_gene_based.tsv" \
         --maxMAF_in_groupTest=0.001,0.01,0.1 \
         --annotation_in_groupTest="no_annot:HIGH:MODIFIER:MODERATE:LOW"
 ```
 
-The output file `RVAS/saige_gene_based.tsv` should contain the following data:
+The output file `results/RVAS/saige_gene_based.tsv` should contain the following data:
  - *Region*: set name
  - *Group*: the annotation mask considered (variants without these annotaitons were ignored)
  - *max_MAF*: the MAF mask considered (variants with `MAF > max_MAF` were ignored)
@@ -242,28 +242,42 @@ The output file `RVAS/saige_gene_based.tsv` should contain the following data:
 
 As for the gwas results, we have a `p-value` indicating the strength of association between the set and the phenotype and a `BETA` value indicating the effect-size.
 
+Open R and check the top results:
+
+```R
+genes <- read.table("results/RVAS/saige_gene_based.tsv", header = T, sep = "\t")
+genes <- genes[order(genes$Pvalue),]
+```
+
 **Q3.4**: What is the top gene in terms of p-value? What is the beta value of this gene and what can you conclude?
 
 <details>
     <summary> Answer </summary> 
 
-> The top gene is SCARA5. The Beta value is 1.78, which means that cases are enriched in rare variants in this gene.
+> The top gene is SCARA5 with a p-value of 5.7e-5. The Beta value is 1.83, which means that cases are enriched in rare variants in this gene.
 
 </details>
 
+**Q3.5**: Compare the Burden and SKAT p-values for *SCARA5*, what can you conclude about the genetic structure of the trait? 
 
+<details>
+    <summary> Answer </summary> 
+
+> We have the same p-value for the Burden and SKAT tests (*note:* this is often not the case, here we are working with simulated data). Remember that Burden is powerful when all variants are in the same direction, and SKAT test the variance of the genetic effect. having the same p-value points towards a genetic signature where all the rare variants act in the same direction with similar effect-sizes (here risk-increasing since Beta>0) .
+
+</details>
 
 ## QQPlot:
 
 As for the GWAS analysis, we can create a QQplot to check inflation/deflation of the p-values we obtained with the set-tests:
 
 ```shell
-Rscript ./scripts/QQplot.R -i RVAS/saige_gene_based.tsv -p Pvalue -o RVAS/QQplot_SKATO.png -v TRUE
-Rscript ./scripts/QQplot.R -i RVAS/saige_gene_based.tsv -p Pvalue_SKAT -o RVAS/QQplot_SKAT.png -v TRUE
-Rscript ./scripts/QQplot.R -i RVAS/saige_gene_based.tsv -p Pvalue_Burden -o RVAS/QQplot_Burden.png -v TRUE
+Rscript ./scripts/QQplot.R -i results/RVAS/saige_gene_based.tsv -p Pvalue -o results/RVAS/QQplot_SKATO.png -v TRUE
+Rscript ./scripts/QQplot.R -i results/RVAS/saige_gene_based.tsv -p Pvalue_SKAT -o results/RVAS/QQplot_SKAT.png -v TRUE
+Rscript ./scripts/QQplot.R -i results/RVAS/saige_gene_based.tsv -p Pvalue_Burden -o results/RVAS/QQplot_Burden.png -v TRUE
 ```
 
-**Q3.5**: Interpret the QQplot.
+**Q3.6**: Interpret the QQplots.
 
 ## Going further
 

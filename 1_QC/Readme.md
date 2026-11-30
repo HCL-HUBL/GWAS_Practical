@@ -2,12 +2,13 @@
 
 In this practical the quality control steps will be shared between the common (GWAS) and rare (RVAS) variants association studies. The main steps are:
 
- 1. [Remove variants and individuals based on missing data](#missing-data)
- 2. [Remove variants based on Hardy-Weinberg](#hardy-weinberg)
- 3. [Remove individuals with extreme heterozygosity](#heterozygosity)
- 4. [Remove related individuals](#kinship)
- 5. [Compute the PCA](#principal-components-analysis)
- 6. [Remove Rare SNPs](#minor-allele-frequencies)
+ 1. [Removing variants and individuals based on missing data](#missing-data)
+ 2. [Removing individuals with discrepencies](#sex-check)
+ 3. [Removing variants based on Hardy-Weinberg](#hardy-weinberg)
+ 4. [Removing individuals with extreme heterozygosity](#heterozygosity)
+ 5. [Removing related individuals](#kinship)
+ 6. [Computing the Principal Components Analysis](#principal-components-analysis)
+ 7. [Removing Rare SNPs](#minor-allele-frequencies)
 
 ## The data:
 
@@ -73,7 +74,7 @@ The alleles are ordered according to the [.bim](https://www.cog-genomics.org/pli
 <details>
     <summary> Answer </summary> 
     
-> NA18547 is a female (5th column = 2).
+> NA18547 is male (5th column = 1).
 
 </details>
 
@@ -88,8 +89,8 @@ plink --help
 For each of its function, PLINK will print a summary of data and actions in the console. We can get information about missing data in our files using the [--missing](https://www.cog-genomics.org/plink/1.9/basic_stats#missing) option. Do not forget to indicate your input dataset using `--bfile` and an output name with `--out`:
 
 ```shell
-mkdir QC/
-plink --bfile ./data/gwas --missing --out QC/gwas_missing
+mkdir -p results/QC/
+plink --bfile ./data/gwas --missing --out results/QC/gwas_missing
 ```
 
 **Q1.3:** How many individuals contains this dataset ? How many males/females? How many variants?
@@ -97,7 +98,7 @@ plink --bfile ./data/gwas --missing --out QC/gwas_missing
 <details>
     <summary> Answer </summary> 
     
-> The dataset contains 90 people (45 males, 45 females) and 261,191 variants. 
+> The dataset contains 90 people (47 males, 43 females) and 261,191 variants. 
 
 </details>
 
@@ -106,7 +107,7 @@ plink --bfile ./data/gwas --missing --out QC/gwas_missing
 The robustness of any result obtained with a GWAS depends heavily on the quality of the input data. This is why it is necessary to assess and filter the input data before doing any association tests. Usually variants and individuals with >5% missing data are removed from the dataset. This threshold can be adapted to your dataset (higher to keep more data, lower to be stricter). In PLINK, this can be done using the [--geno](https://www.cog-genomics.org/plink/1.9/filter#missing) and [--mind](https://www.cog-genomics.org/plink/1.9/filter#missing) options to filter variants and individuals respectively. For example to remove variants with >5% missing data, we can write:
 
 ```shell
-plink --bfile ./data/gwas --geno 0.05 --make-bed --out QC/gwas_filtered
+plink --bfile ./data/gwas --geno 0.05 --make-bed --out results/QC/gwas_filtered
 ```
 
 The output dataset will be called `gwas_filtered` and will be in the plink format (.bim/.bed/.fam).
@@ -117,7 +118,7 @@ The output dataset will be called `gwas_filtered` and will be in the plink forma
     <summary> Answer </summary> 
 
 ```shell
-plink --bfile QC/gwas_filtered --mind 0.05 --make-bed --out QC/gwas_filtered
+plink --bfile results/QC/gwas_filtered --mind 0.05 --make-bed --out results/QC/gwas_filtered
 ```
 
 </details>
@@ -136,6 +137,39 @@ Missing data can arise due to different factors, including poor quality librarie
 > [!TIP]
 > You can manually select or remove individuals and variants with the [--keep / --remove](https://www.cog-genomics.org/plink/1.9/filter#indiv) and [--extract / --exclude](https://www.cog-genomics.org/plink/1.9/filter#snp) options. This can be useful if some individuals removed consent to participate in the study or if some exclusion criterias are met.
 
+## Sex check
+
+An important part of any genetic analysis is *identity monitoring*. We need to ensure that the genetic data we have corresponds to the individuals described in our cohort.
+
+A discrepancy between the sex recorded in the `.fam` file (*phenotypic sex*) and the sex inferred from the genotype data (*genetic sex*) can indicate sample mix-ups, mislabeling, or errors in the recorded information. It is therefore important to check for such inconsistencies and remove individuals with mismatched sex information.
+
+PLINK can infer the genetic sex of each individual by analyzing the heterozygosity rates on the X chromosome using the **F coefficient** (explained later, in the [Heterozygosity](#heterozygosity) section). The [--check-sex](https://www.cog-genomics.org/plink/1.9/basic_stats#check_sex) option will calculate the F value based on the X chromosome inbreeding (homozygosity) estimate.
+- Females should have F value < 0.2
+- Males should have F value > 0.8
+
+```shell
+plink --bfile results/QC/gwas_filtered --check-sex --out results/QC/gwas_filtered_sexcheck
+```
+
+ **Q1.6:** The results are in `results/QC/gwas_filtered_sexcheck.sexcheck`. Check the file and conclude.
+
+<details>
+    <summary> Answer </summary> 
+
+> There is a discrepancy in one sample *NA18542*.
+
+</details>
+
+In case of a discrepancy, we have a choice between removing the concerned individual or imputing the sex based on the genotype information with [--impute-sex](https://www.cog-genomics.org/plink/1.9/basic_stats#check_sex). Here, we will go with the more conservative approach and remove the individual.
+
+```shell
+# Step 1: identifying the discordant individual
+grep "PROBLEM" results/QC/gwas_filtered_sexcheck.sexcheck | awk '{print $1, $2}' > results/QC/sex_mismatch.list
+
+# Step 2: removing the individuals from the plink dataset:
+plink --bfile results/QC/gwas_filtered --remove results/QC/sex_mismatch.list --make-bed --out results/QC/gwas_filtered
+```
+
 ## Hardy-Weinberg
 
 The Hardy-Weinberg Equilibrium (HWE) is a consequence of random mating within a population in the absence of mutation, migration, natural selection, or random drift. A significant departure from HWE for a SNP in a sample may indicate non-random mating and possibly population stratification, non-random genotyping error, or missing genotype data in which one allele or genotype is more often misclassified or missing than the other. Including such SNPs can result in spurious associations.
@@ -143,10 +177,10 @@ The Hardy-Weinberg Equilibrium (HWE) is a consequence of random mating within a 
 The [--hwe <p-value>](https://www.cog-genomics.org/plink/1.9/filter#hwe) option in PLINK filters out all variants which have Hardy-Weinberg equilibrium exact test p-value below the provided threshold. This can be used to filter out genotyping errors, which can result in false positive hits. An extreme p-value (e.g. 1e-50) can be used to avoid filtering out actual variants:
 
 ```shell
-plink --bfile QC/gwas_filtered --hwe 1e-50 --make-bed --out QC/gwas_filtered
+plink --bfile results/QC/gwas_filtered --hwe 1e-50 --make-bed --out results/QC/gwas_filtered
 ```
 
- **Q1.6:** How many variants are removed ? What happens if you set the p-value to 0.05 ? What are the consequences of choosing one value or the other?
+ **Q1.7:** How many variants are removed ? What happens if you set the p-value to 0.05 (change the output name for this test) ? What are the consequences of choosing one value or the other?
 
 <details>
     <summary> Answer </summary> 
@@ -155,7 +189,7 @@ plink --bfile QC/gwas_filtered --hwe 1e-50 --make-bed --out QC/gwas_filtered
 
 </details>
 
- **Q1.7:** PLINK only performs this tests on controls (based on information from the .fam file), why?
+ **Q1.8:** PLINK only performs this tests on controls (based on information from the .fam file), why?
 
  <details>
     <summary> Answer </summary> 
@@ -174,20 +208,20 @@ Individuals with extreme heterozygosity levels are usually removed from GWAS ana
 Fortunately, PLINK can generate a file containing the F coefficient for each individual. This can be done using the [--het](https://www.cog-genomics.org/plink/1.9/basic_stats#ibc) option. However, it does not take Linkage Disequilibrium (LD) into account[^QC-1]. So, first we are going to generate a list of independant variants:
 
 ```shell
-plink --bfile QC/gwas_filtered --indep-pairwise 200 50 0.25 --out QC/gwas_filtered
+plink --bfile results/QC/gwas_filtered --indep-pairwise 200 50 0.25 --out results/QC/gwas_filtered
 ```
 
 This command will generate a list of independant variants, using a window size of 200 variants, moving 50 variants at a time, removing pairs of variants with a LD r2 > 0.25. This process is called *pruning* and is necessary to avoid biases due to correlated variants.
 
 Now, we can use this list of *pruned* variants to compute the F coefficients:
 
-**Q1.8:** Write the command to compute the F coefficient on the *gwas_filtered* dataset, using only the SNPs present in *gwas_filtered.prune.in*.
+**Q1.9:** Write the command to compute the F coefficient on the *gwas_filtered* dataset, using only the SNPs present in *gwas_filtered.prune.in*.
 
  <details>
     <summary> Answer </summary>
 
 ```shell
-plink --bfile QC/gwas_filtered --extract QC/gwas_filtered.prune.in --het --out QC/gwas_filtered
+plink --bfile results/QC/gwas_filtered --extract results/QC/gwas_filtered.prune.in --het --out results/QC/gwas_filtered
 ```
 
  </details>
@@ -195,12 +229,12 @@ plink --bfile QC/gwas_filtered --extract QC/gwas_filtered.prune.in --het --out Q
 In this practical, we will remove samples outside 3 standard deviations for the cohort's mean. The [het_check.R](scripts/het_check.R) script can be used for this purpose ("both" means that both individuals with a F coeff >= 3 SDs or <= 3 SDs will be removed):
 
 ```shell
-Rscript scripts/het_check.R -i QC/gwas_filtered.het -f "both"
+Rscript scripts/het_check.R -i results/QC/gwas_filtered.het -f "both"
 ```
 
 The script also plots the distribution of the F coefficients in the cohort. A low F value corresponds to a high heterozygosity and a high F value corresponds to a low heterozygosity and are plotted in red and blue respectively.
 
-![heterozygosity_plot](./images/heterozygosity_plot.png "Distribution of the F coefficients in the cohort. A low F value corresponds to a high heterozygosity and a high F value corresponds to a low heterozygosity and are plotted in red and blue respectively.")
+![heterozygosity_plot](./images/heterozygosity_plot.png "Example of the distribution of the F coefficients in a cohort. A low F value corresponds to a high heterozygosity and a high F value corresponds to a low heterozygosity and are plotted in red and blue respectively.")
 
 > [!WARNING]
 > If you have admixed samples in your cohort, they will naturally have a very low F coefficient. You should consider whether or not to remove them from the analysis, as the high heterozygosity is then expected and is not reflective of the quality of the library.
@@ -208,7 +242,7 @@ The script also plots the distribution of the F coefficients in the cohort. A lo
 We can then produce the final filtered file by only keeping the individuals which are passing the heterozygosity filter:
 
 ```shell
-plink --bfile QC/gwas_filtered --keep QC/gwas_filtered.het.valides --make-bed --out QC/gwas_filtered
+plink --bfile results/QC/gwas_filtered --keep results/QC/gwas_filtered.het.valides --make-bed --out results/QC/gwas_filtered
 ```
 
 ## Kinship
@@ -224,7 +258,7 @@ Where:
 Use [--genome](https://www.cog-genomics.org/plink/1.9/ibd) to list individuals having PI-HAT > 0.3. A `related.genome` file containing interbreeding statistics for each pair of individuals with Pi-HAT > 0.25 is created. Please note that the PI_HAT calculation is not LD-aware, luckily, we can reuse the pruned list of variants generated during the previous step `gwas_filtered.prune.in`:
 
 ```shell
-plink --bfile QC/gwas_filtered --extract QC/gwas_filtered.prune.in --genome --out QC/related --min 0.25
+plink --bfile results/QC/gwas_filtered --extract results/QC/gwas_filtered.prune.in --genome --out results/QC/related --min 0.25
 ```
 
 The file is empty! We do not have close relatives in the dataset (if you have time you can try to run the same command on the raw dataset: `gwas`). If we had some relatives, we could use the `--remove related.genome` command to remove individuals listed in the first 2 columns of the `related.genome` file (family-id and individual-id).
@@ -239,18 +273,18 @@ A Principal Component Analysis (PCA) can help us to visualise patterns in the ge
 PLINK can compute the PCA for us with the [--pca](https://www.cog-genomics.org/plink/1.9/strat#pca) option. This will generate the `.eigenval` and `.eigenvec` files, containing the eigen values and the eigen vectors (=principal components) respectively.
 
 ```shell
-plink --bfile QC/gwas_filtered --pca --out QC/pca
+plink --bfile results/QC/gwas_filtered --pca --out results/QC/pca
 ```
 
 We will use a custom R script to plot the PCA from the `.eigenvec` file:
 
 ```shell
-Rscript ./scripts/PCA.R -i QC/pca.eigenvec -f QC/gwas_filtered.fam -b TRUE -o QC/PCA
+Rscript ./scripts/PCA.R -i results/QC/pca.eigenvec -f results/QC/gwas_filtered.fam -b TRUE -o results/QC/PCA
 ```
 
 ![PCA_plot](./images/PCA.png "PCA produced with plink.")
 
-**Q1.9:** Interpret the PCA plot. Why are we seeing two distinct groups? How is the distribution of the phenotypes between the groups? How could that affect our GWAS analysis?
+**Q1.10:** Interpret the PCA plot. Why are we seeing two distinct groups? How is the distribution of the phenotypes between the groups? How could that affect our GWAS analysis?
 
 ## Minor Allele Frequencies
 
@@ -262,17 +296,17 @@ Here, we will remove variants with a MAF < 0.01. Write the command to filter the
     <summary> Answer </summary>
 
 ```shell
-plink --bfile QC/gwas_filtered --maf 0.01 --make-bed --out QC/gwas_final
+plink --bfile results/QC/gwas_filtered --maf 0.01 --make-bed --out results/QC/gwas_final
 ```
 
  </details>
 
-**Q1.10:** How many individuals and SNPs are remaining in the final dataset? Compare this to the original file.
+**Q1.11:** How many individuals and SNPs are remaining in the final dataset? Compare this to the original file.
 
 <details>
     <summary> Answer </summary> 
 
-> 87 people and 198,139 variants are remaining in the final dataset. The original dataset contained 90 people and 261,184 variants. The removal of variants and individuals from the analysis is necessary to ensure that what we are capturing in the GWAS is not biased / due to noise.
+> 86 people and 200,332 variants are remaining in the final dataset. The original dataset contained 90 people and 261,184 variants. The removal of variants and individuals from the analysis is necessary to ensure that what we are capturing in the GWAS is not biased / due to noise.
 
 </details>
 

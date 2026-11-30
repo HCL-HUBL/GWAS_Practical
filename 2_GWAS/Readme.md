@@ -2,12 +2,18 @@
 
 Now that we have applied quality control to our dataset, we can proceed with the association tests. We will perform one association test per variant present in our dataset. The objective is to assess which variants significantly impact the probability to harbor the trait under study.
 
+1. [Filtering on chromosomes](#filtering-on-chromosomes)
+2. [A simple GWAS model](#a-simple-gwas-model)
+3. [An adjusted GWAS model](#an-adjusted-gwas-model)
+4. [Manhattan & Quantile-Quantile plots](#manhattan-plots)
+5. [Post-GWAS steps](#post-gwas-steps)
+
 ## Filtering on chromosomes:
 
 For the purpose of this practical, we are going to focus on chromosomes 8 and 11. We can use the `--chr` parameter in PLINK to only keep variants belonging to a specific chromosome:
 
 ```shell
-plink --bfile QC/gwas_final --chr 8,11 --make-bed --out QC/gwas_final_subset
+plink --bfile results/QC/gwas_final --chr 8,11 --make-bed --out results/QC/gwas_final_subset
 ```
 
 ## A simple GWAS model:
@@ -36,9 +42,9 @@ In a GWAS our null hypothesis (H0) is: `The genetic variant is not associated wi
 Here, we have a case/control phenotype, so we are going to perform a logistic regression on our data. Use the following PLINK command:
 
 ```shell
-mkdir GWAS/
+mkdir results/GWAS/
 
-plink --bfile QC/gwas_final_subset --logistic --out GWAS/gwas_logistic
+plink --bfile results/QC/gwas_final_subset --logistic --out results/GWAS/gwas_logistic
 ``` 
 
 This should generate a `gwas_logistic.assoc.logistic` file, containing the results of our regression model. The documentation for this file is available here: https://www.cog-genomics.org/plink/1.9/formats#assoc
@@ -55,7 +61,7 @@ This should generate a `gwas_logistic.assoc.logistic` file, containing the resul
 Next, we will explore our results using `R`:
 
 ```R
-gwas_results <- read.table("GWAS/gwas_logistic.assoc.logistic", header = TRUE)
+gwas_results <- read.table("results/GWAS/gwas_logistic.assoc.logistic", header = TRUE)
 gwas_results <- gwas_results[order(gwas_results$P),] # Ordering the results by P-values
 ```
 
@@ -80,14 +86,14 @@ gwas_results <- gwas_results[order(gwas_results$P),] # Ordering the results by P
 
 </details>
 
-## The adjusted model:
+## An adjusted GWAS model:
 
 Luckily, we have a file in our dataset indicating which population each sample belongs to: `./data/gwas.covars`. This is often not the case, and instead we could use the principal components of the genetic PCA we computed earlier `pca.eigenvec` as covariates in our model to account for population structure.
 
 Build the model including population as a covariate:
 
 ```shell
-plink --bfile QC/gwas_final_subset --logistic --covar data/gwas.covars --covar-name POP --out GWAS/gwas_logistic_adjusted
+plink --bfile results/QC/gwas_final_subset --logistic --covar data/gwas.covars --covar-name POP --out results/GWAS/gwas_logistic_adjusted
 ```
 
 > [!WARNING]
@@ -107,7 +113,7 @@ As before, a `gwas_logistic_adjusted.assoc.logistic` file is generated, containi
 Now that we have working model, we can check our top results:
 
 ```R
-adj_gwas_results <- read.table("GWAS/gwas_logistic_adjusted.assoc.logistic", header = TRUE)
+adj_gwas_results <- read.table("results/GWAS/gwas_logistic_adjusted.assoc.logistic", header = TRUE)
 adj_gwas_results <- adj_gwas_results[adj_gwas_results$TEST == "ADD",] # Only keeping the SNP p-values
 adj_gwas_results <- adj_gwas_results[order(adj_gwas_results$P),] # Ordering the results by P-values
 ```
@@ -141,15 +147,15 @@ adj_gwas_results <- adj_gwas_results[order(adj_gwas_results$P),] # Ordering the 
 Now, we can make the Manhattan and Quantile-Quantile plots. We filter for "ADD" tests to exclude covariate p-values from the plot:
 
 ```shell
-head -n 1 GWAS/gwas_logistic_adjusted.assoc.logistic > GWAS/gwas_adjusted_SNPs.assoc.logistic # We keep the header line
-awk '$5 == "ADD" { print }' GWAS/gwas_logistic_adjusted.assoc.logistic >> GWAS/gwas_adjusted_SNPs.assoc.logistic # We only keep the lines corresponding to "ADD"
+head -n 1 results/GWAS/gwas_logistic_adjusted.assoc.logistic > results/GWAS/gwas_adjusted_SNPs.assoc.logistic # We keep the header line
+awk '$5 == "ADD" { print }' results/GWAS/gwas_logistic_adjusted.assoc.logistic >> results/GWAS/gwas_adjusted_SNPs.assoc.logistic # We only keep the lines corresponding to "ADD"
 ```
 
 ## Manhattan Plots:
 
 ```shell
-Rscript ./scripts/manhattan_plot.R -i GWAS/gwas_logistic.assoc.logistic -b BP -m SNP -p P -o GWAS/manhattan.pdf -v TRUE
-Rscript ./scripts/manhattan_plot.R -i GWAS/gwas_adjusted_SNPs.assoc.logistic -b BP -m SNP -p P -o GWAS/manhattan_adjusted.pdf -v TRUE
+Rscript ./scripts/manhattan_plot.R -i results/GWAS/gwas_logistic.assoc.logistic -b BP -m SNP -p P -o results/GWAS/manhattan.pdf -v TRUE
+Rscript ./scripts/manhattan_plot.R -i results/GWAS/gwas_adjusted_SNPs.assoc.logistic -b BP -m SNP -p P -o results/GWAS/manhattan_adjusted.pdf -v TRUE
 ```
 
 ![manhattan_plot](./images/manhattan_adjusted.png "Manhattan plot representing the associated loci.")
@@ -161,8 +167,8 @@ A Quantile-Quantile plot (QQplot) is a graphical tool used in GWAS to assess the
  - The y-axis represents the observed -log10(p-values) from the association test.
 
 ```shell
-Rscript ./scripts/QQplot.R -i GWAS/gwas_logistic.assoc.logistic -p P -o GWAS/QQplot.png -v TRUE
-Rscript ./scripts/QQplot.R -i GWAS/gwas_adjusted_SNPs.assoc.logistic -p P -o GWAS/QQplot_adjusted.png -v TRUE
+Rscript ./scripts/QQplot.R -i results/GWAS/gwas_logistic.assoc.logistic -p P -o results/GWAS/QQplot.png -v TRUE
+Rscript ./scripts/QQplot.R -i results/GWAS/gwas_adjusted_SNPs.assoc.logistic -p P -o results/GWAS/QQplot_adjusted.png -v TRUE
 ```
 
 ![QQplot_GWAS](./images/qqplot_adjusted.png "QQPlot of the adjusted p-values.")
