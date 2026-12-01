@@ -1,7 +1,7 @@
-# RVAS (Rare Variants Association Studies)
+# RVAS (Rare Variant Association Studies)
 
  1. [Introduction](#introduction)
- 2. [Methods for rare-variants analysis](#methods-for-rare-variants-analysis)
+ 2. [Methods for rare variant analysis](#methods-for-rare-variants-analysis)
  3. [SAIGE-GENE+](#saige)
  4. [Preparation of the input data](#preparation-of-the-input-data)
  5. [Creating the null model](#step-1-creating-the-null-model)
@@ -9,7 +9,7 @@
 
 ## Introduction
 
-In the last section, we found variants associated with our trait of interest. However GWAS, by design, can only find "common" SNPs in our population, as it needs enough carriers of each allele to reach statistical significance. We know that rare variants can have a high impact on diseases. For example, a **Mendelian trait** is a trait influenced by a single gene. A known example of Mendelian disease is Huntington disease, often caused by an inherited mutation in the *HTT* gene.
+In the last section, we found variants associated with our trait of interest. However, GWAS, by design, can only find "common" SNPs in our population, as it needs enough carriers of each allele to reach statistical significance. We know that rare variants can have a high impact on diseases. For example, a **Mendelian trait** is a trait influenced by a single gene. A known example of Mendelian disease is Huntington's disease, often caused by an inherited mutation in the *HTT* gene.
 
 The plot below represents the distribution of beta values between rare (MAF < 0.01) and common (MAF > 0.01) variants in the [GWAS catalog associations file](https://ftp.ebi.ac.uk/pub/databases/gwas/releases/latest/) (as of November 2026). 
 
@@ -20,7 +20,7 @@ The plot below represents the distribution of beta values between rare (MAF < 0.
 <details>
     <summary> Answer </summary>
 
-> We can see that there is a overrepresentation of low beta values in the common variants compared to the rare variants. This suggests that common variants tend to have smaller effect sizes, while rare variants can have larger effects, as expected for Mendelian traits.
+> We can see that there is an overrepresentation of low beta values in the common variants compared to the rare variants. This suggests that common variants tend to have smaller effect sizes, while rare variants can have larger effects, as expected for Mendelian traits.
 
 </details>
 
@@ -43,12 +43,11 @@ plink --bfile results/QC/gwas_final --freq --out results/RVAS/gwas_final
 
 Studying rare variants complements standard GWAS analyses by uncovering mechanisms and high-impact genotype-phenotype associations that common variant analyses may miss. But how can we study rare variants, which have low frequencies and are more numerous than common variants?
 
-## Methods for rare variants analysis
+## Methods for rare variant analysis
 
 The main rationale is to aggregate the rare variants by regions, often genes, to aggregate their effects. Multiple tools have been developed to perform this task, with different approaches.
 
-
-### The Burden model:
+### The Burden model
 
 In a Burden test, the genetic variants in a defined region are aggregated into a single "burden" score. The score is often obtained with a weighted sum of the rare alleles carried by an individual. The weights are often based on the MAF or functional annotation.
 
@@ -83,9 +82,9 @@ Typically, a Wald test, score test, or likelihood ratio test is used to assess t
 
 </details>
 
-### The Variance-Component model:
+### The Variance-Component model
 
-The Sequence Kernel Association Test (SKAT) is a **variance-component** test that tests the variance of genetic effects rather than the mean. It is more flexible than a Burden test since it allows for both protective and risk variants in the same region. SKAT models the variant effect as random effect and tests whether the variance of these effects is greater than zero.
+The Sequence Kernel Association Test (SKAT) is a **variance-component** test that tests the variance of genetic effects rather than the mean. It is more flexible than a Burden test since it allows for both protective and risk variants in the same region. SKAT models the variant effect as random effects and tests whether the variance of these effects is greater than zero.
 
 For a region with *n* variants, SKAT assumes that:
 
@@ -99,7 +98,7 @@ Where:
 \beta_{j} = N(0, \tau w^2_{j})
 ```
  - `w²j` the weight of variant *j*
- - `τ` the region unknown variance
+ - `τ` the region's unknown variance
 
 Under the null hypothesis (H0) of non-association between the region and the trait, `βj=0 for all j` is equivalent to `τ=0`. Thus, the model tests if:
  - τ = 0, no association (H0)
@@ -107,7 +106,7 @@ Under the null hypothesis (H0) of non-association between the region and the tra
 
 SKAT is robust to the presence of non-causal variants and can detect associations even if only a subset of variants in the region are causal.
 
-### The Combined model:
+### The Combined model
 
 SKAT-O (Sequence Kernel Association Test, Optimal) is a weighted linear combination of both Burden and SKAT test statistics, designed to maximize power across a range of genetic architectures:
 
@@ -124,7 +123,7 @@ A high `ρ` value gives more weight to the Burden test statistic while a low `ρ
 
 The test statistic is then computed as the weighted sum of the Burden and SKAT statistics using this estimated `ρ`.
 
-### Summary:
+### Summary
 
 | Approach | Rationale | Advantage | Disadvantage | Tools |
 | --- | --- | --- | --- | --- |
@@ -134,7 +133,7 @@ The test statistic is then computed as the weighted sum of the Burden and SKAT s
 
 ## SAIGE (Scalable and Accurate Implementation of Generalized Mixed Effects Models)
 
-In this practical, we are going to use [SAIGE-GENE+](https://github.com/saigegit/SAIGE) a scalable and efficient tool for rare variant association testing in large biobanks (e.g., UK Biobank, All of Us).
+In this practical, we are going to use [SAIGE-GENE+](https://github.com/saigegit/SAIGE), a scalable and efficient tool for rare variant association testing in large biobanks (e.g., UK Biobank, All of Us).
 
 SAIGE-GENE+:
 - Handles **large datasets** (millions of samples).
@@ -143,12 +142,11 @@ SAIGE-GENE+:
 - Optimized for **binary and quantitative traits**.
 - Works with **VCF/BCF files** (or PLINK formats).
 
-## Preparation of the input data:
+## Preparation of the input data
 
 SAIGE-GENE+ requires:
- - Genotype data in the plink format: *.bed / .bim / .fam*
-
- - Phenotype data, which can contains covariates:
+ - Genotype data in the PLINK format: *.bed / .bim / .fam*
+ - Phenotype data, which can contain covariates:
 
 | IID | FID | PHENOTYPE | POP | PC1 | PC2 |
 | --- | --- | --- | --- | --- | --- |
@@ -157,7 +155,7 @@ SAIGE-GENE+ requires:
 | CH18529 | NA18529 | 0 | 1 | 0.100738 | 0.00759697 |
 
 > [!NOTE]  
-> For binary phenotypes the phenotypes are coded with 0 (controls) and 1 (cases).
+> For binary phenotypes, the phenotypes are coded with 0 (controls) and 1 (cases).
  
  - A .groupFile, which indicates which variants belong to a region and their annotations:
 
@@ -168,7 +166,7 @@ GFRA2 var  rs117857 rs156430 rs1706057
 GFRA2 anno no_annot MODERATE no_annot
 ```
 
-## Step 1: creating the null model:
+## Step 1: Creating the null model
 
 First, we are going to create the null model, which represents the impact of the covariates **only** on the trait (here the population structure: "POP"). This null model will be used in step 2 for adjusting the full model.
 
@@ -189,11 +187,11 @@ Rscript /usr/local/bin/step1_fitNULLGLMM.R \
     --IsOverwriteVarianceRatioFile=TRUE
 ```
 
-This step creates to files, that will be used in step 2:
+This step creates two files, that will be used in step 2:
  1) *saige_out.rda*: containing the null model
  2) *saige_out.varianceRatio.txt*: a variance-ratio file
 
-### The variance-ratio:
+### The variance-ratio
 
 The variance-ratio (often denoted as tau) is the ratio of:
  - The variance of the random effects (due population structure, polygenic brackground etc...)
@@ -204,7 +202,7 @@ If `tau>0`: there is additional variance due to unmodeled factors (e.g., populat
 
 SAIGE will use this ratio to adjust the test statistics to account for inflation caused by these confounders.
 
-## Step 2: creating the full model:
+## Step 2: creating the full model
 
 This step performs burden, SKAT, and SKAT-O tests using the null model from Step 1.
 
@@ -267,7 +265,7 @@ genes <- genes[order(genes$Pvalue),]
 
 </details>
 
-## QQPlot:
+## QQPlot
 
 As for the GWAS analysis, we can create a QQplot to check inflation/deflation of the p-values we obtained with the set-tests:
 
@@ -285,7 +283,7 @@ SAIGE gives the possibility to apply annotations masks. For each region, SAIGE w
 
 Check the SAIGE documentation and try to apply different annotation masks ("--annotation_in_groupTest").
 
-## Materials:
+## Materials
 
  - https://github.com/saigegit/SAIGE
 

@@ -1,25 +1,25 @@
 # Quality Control
 
-In this practical the quality control steps will be shared between the common (GWAS) and rare (RVAS) variants association studies. The main steps are:
+In this practical, the quality control steps will be shared between the common (GWAS) and rare (RVAS) variant association studies. The main steps are:
 
  1. [Removing variants and individuals based on missing data](#missing-data)
- 2. [Removing individuals with discrepencies](#sex-check)
+ 2. [Removing individuals with discrepancies](#sex-check)
  3. [Removing variants based on Hardy-Weinberg](#hardy-weinberg)
  4. [Removing individuals with extreme heterozygosity](#heterozygosity)
  5. [Removing related individuals](#kinship)
  6. [Computing the Principal Components Analysis](#principal-components-analysis)
  7. [Removing Rare SNPs](#minor-allele-frequencies)
 
-## The data:
+## The data
 
-The data for this practical is available under [./data/](../data/) and contains:
+The data for this practical are available under [./data/](../data/) and contains:
  - *gwas.{bim,bed,fam}*: genotyping data in the [plink](https://www.cog-genomics.org/plink/1.9/) format
  - *gwas.covars*: a file of covariates
  - *regions.bed*: a file listing the genomic regions to analyse
 
-### The plink format:
+### The plink format
 
-To perform a GWAS we need the phenotype of each individual and their genotype at each marker, usually Single Nucleotide Polymorphisms (SNPs). To perform the quality control steps, we will use the [PLINK](https://www.cog-genomics.org/plink/1.9/) software, which read the required information from coupled .bim / .bed and .fam files:
+To perform a GWAS, we need the phenotype of each individual and their genotype at each marker, usually Single Nucleotide Polymorphisms (SNPs). To perform the quality control steps, we will use the [PLINK](https://www.cog-genomics.org/plink/1.9/) software, which reads the required information from coupled .bim, .bed, and .fam files:
 
  - The [.bim](https://www.cog-genomics.org/plink/1.9/formats#bim) file lists all the genotyped variants (position and alleles):
   
@@ -53,14 +53,12 @@ To perform a GWAS we need the phenotype of each individual and their genotype at
     | 10 | Missing genotype |
     | 11 | Homozygous for the second allele (e.g., BB) |
 
-The alleles are ordered according to the [.bim](https://www.cog-genomics.org/plink/1.9/formats#bim) file, where the first allele is the reference allele and the second is the alternate allele. The individuals are ordered as specified in the [.fam](https://www.cog-genomics.org/plink/1.9/formats#fam) file.
+The alleles are ordered according to the [.bim](https://www.cog-genomics.org/plink/1.9/formats#bim) file, where the first allele is the reference allele and the second is the alternative allele. The individuals are ordered as specified in the [.fam](https://www.cog-genomics.org/plink/1.9/formats#fam) file.
 
 > [!NOTE]
 > More information about the formats can be found in the [PLINK documentation](https://www.cog-genomics.org/plink/1.9/formats).
 
-**Questions**: 
-
-**Q1.1:** Have a look in chr15.bim. At which genomic position is located SNP rs7111951? What are the two observed alleles for this SNP is this dataset?
+**Q1.1:** Have a look in `gwas.bim`. At which genomic position is SNP rs7111951 located? What are the two observed alleles for this SNP in this dataset?
 
 <details>
     <summary> Answer </summary> 
@@ -69,31 +67,34 @@ The alleles are ordered according to the [.bim](https://www.cog-genomics.org/pli
 
 </details>
 
-**Q1.2:** Have a look in gwas.fam. Which gender is individual NA18547?
+**Q1.2:** Have a look in `gwas.fam`. What is the gender of individual *NA18547*?
 
 <details>
     <summary> Answer </summary> 
     
-> NA18547 is male (5th column = 1).
+> *NA18547* is male (5th column = 1).
 
 </details>
 
-## Our first steps with plink:
+## Our first steps with plink
 
-PLINK is a command-line standalone software dedicated to GWAS analyses. You will call this software with the alias `plink`. Try to print the help menu with the following command-line:
+PLINK is a command-line standalone software dedicated to GWAS analyses. You will call this software with the alias `plink`. Try to print the help menu with the following command:
 
 ```shell
+alias plink="/opt/progrs/plink"
 plink --help
 ```
 
-For each of its function, PLINK will print a summary of data and actions in the console. We can get information about missing data in our files using the [--missing](https://www.cog-genomics.org/plink/1.9/basic_stats#missing) option. Do not forget to indicate your input dataset using `--bfile` and an output name with `--out`:
+There is a lot of information: the help for all the options available. You can pinpoint the help with `plink --help <option>`.
+
+We can get information about missing data in our files using the [--missing](https://www.cog-genomics.org/plink/1.9/basic_stats#missing) option. Do not forget to indicate your input dataset using `--bfile` and an output name with `--out`:
 
 ```shell
 mkdir -p results/QC/
 plink --bfile ./data/gwas --missing --out results/QC/gwas_missing
 ```
 
-**Q1.3:** How many individuals contains this dataset ? How many males/females? How many variants?
+**Q1.3:** How many individuals does this dataset contain? How many males/females? How many variants?
 
 <details>
     <summary> Answer </summary> 
@@ -104,13 +105,13 @@ plink --bfile ./data/gwas --missing --out results/QC/gwas_missing
 
 ## Missing data
 
-The robustness of any result obtained with a GWAS depends heavily on the quality of the input data. This is why it is necessary to assess and filter the input data before doing any association tests. Usually variants and individuals with >5% missing data are removed from the dataset. This threshold can be adapted to your dataset (higher to keep more data, lower to be stricter). In PLINK, this can be done using the [--geno](https://www.cog-genomics.org/plink/1.9/filter#missing) and [--mind](https://www.cog-genomics.org/plink/1.9/filter#missing) options to filter variants and individuals respectively. For example to remove variants with >5% missing data, we can write:
+The robustness of any result obtained from a GWAS depends heavily on the quality of the input data. Therefore, it is necessary to assess and filter the input data before doing any association tests. Typically, variants and individuals with >5% missing data are removed from the dataset. This threshold can be adapted to your dataset (higher to keep more data, lower to be more stringent). In PLINK, this can be done using the [--geno](https://www.cog-genomics.org/plink/1.9/filter#missing) and [--mind](https://www.cog-genomics.org/plink/1.9/filter#missing) options to filter variants and individuals, respectively. For example, to remove variants with >5% missing data, we can write:
 
 ```shell
 plink --bfile ./data/gwas --geno 0.05 --make-bed --out results/QC/gwas_filtered
 ```
 
-The output dataset will be called `gwas_filtered` and will be in the plink format (.bim/.bed/.fam).
+The output dataset will be called `gwas_filtered` and will be in the PLINK format (.bim/.bed/.fam).
 
 **Q1.4:** Write the command to filter individuals with more than 5% missing data (do not forget to start from the SNP-filtered dataset).
 
@@ -132,10 +133,10 @@ plink --bfile results/QC/gwas_filtered --mind 0.05 --make-bed --out results/QC/g
 
 </details>
 
-Missing data can arise due to different factors, including poor quality libraries, errors during genotyping etc...
+Missing data can arise due to different factors, including poor quality libraries, errors during genotyping etc.
 
 > [!TIP]
-> You can manually select or remove individuals and variants with the [--keep / --remove](https://www.cog-genomics.org/plink/1.9/filter#indiv) and [--extract / --exclude](https://www.cog-genomics.org/plink/1.9/filter#snp) options. This can be useful if some individuals removed consent to participate in the study or if some exclusion criterias are met.
+> You can manually select or remove individuals and variants with the [--keep / --remove](https://www.cog-genomics.org/plink/1.9/filter#indiv) and [--extract / --exclude](https://www.cog-genomics.org/plink/1.9/filter#snp) options. This can be useful if some individuals withdraw consent to participate in the study or if some exclusion criteria are met.
 
 ## Sex check
 
@@ -174,13 +175,13 @@ plink --bfile results/QC/gwas_filtered --remove results/QC/sex_mismatch.list --m
 
 The Hardy-Weinberg Equilibrium (HWE) is a consequence of random mating within a population in the absence of mutation, migration, natural selection, or random drift. A significant departure from HWE for a SNP in a sample may indicate non-random mating and possibly population stratification, non-random genotyping error, or missing genotype data in which one allele or genotype is more often misclassified or missing than the other. Including such SNPs can result in spurious associations.
 
-The [--hwe <p-value>](https://www.cog-genomics.org/plink/1.9/filter#hwe) option in PLINK filters out all variants which have Hardy-Weinberg equilibrium exact test p-value below the provided threshold. This can be used to filter out genotyping errors, which can result in false positive hits. An extreme p-value (e.g. 1e-50) can be used to avoid filtering out actual variants:
+The [--hwe <p-value>](https://www.cog-genomics.org/plink/1.9/filter#hwe) option in PLINK filters out all variants which have Hardy-Weinberg equilibrium exact test p-value below the provided threshold. This can be used to filter out genotyping errors, which can result in false positive associations. An extreme p-value (e.g., 1e-50) can be used to avoid filtering out actual variants:
 
 ```shell
 plink --bfile results/QC/gwas_filtered --hwe 1e-50 --make-bed --out results/QC/gwas_filtered
 ```
 
- **Q1.7:** How many variants are removed ? What happens if you set the p-value to 0.05 (change the output name for this test) ? What are the consequences of choosing one value or the other?
+ **Q1.7:** How many variants are removed? What happens if you set the p-value to 0.05 (change the output name for this test)? What are the consequences of choosing one value or the other?
 
 <details>
     <summary> Answer </summary> 
@@ -200,7 +201,7 @@ plink --bfile results/QC/gwas_filtered --hwe 1e-50 --make-bed --out results/QC/g
 
 ## Heterozygosity
 
-Individuals with extreme heterozygosity levels are usually removed from GWAS analyses, to avoid biases due to consanguinity (low heterozygosity levels) and library preparation (high heterozygosity levels). To measure the heterozygosity levels, we will compute the F coefficient, which reports the observed and expected autosomal homozygous genotype counts for each sample.
+Individuals with extreme heterozygosity levels are usually removed from GWAS analyses to avoid biases due to consanguinity (low heterozygosity) and library preparation (high heterozygosity). To measure the heterozygosity levels, we will compute the F coefficient, which reports the observed and expected autosomal homozygous genotype counts for each sample.
 
 > [!Note]
 > The F coefficient is inversely correlated with heterozygosity (the lower the heterozygosity, the larger the F value).
@@ -314,6 +315,5 @@ plink --bfile results/QC/gwas_filtered --maf 0.01 --make-bed --out results/QC/gw
 > In this practical, we illustrate the GWAS steps using a small dataset. A real GWAS would include thousands, or 100 of thousands of participants and millions of variants.
 
 Well done! You know have a curated dataset and are ready to start the [GWAS analysis](../2_GWAS/).
-
 
 [^QC-1]: Linkage Disequilibrium refers to the non-random association of alleles at nearby loci on a chromosome, arising from their physical proximity and limited recombination.
